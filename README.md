@@ -1,0 +1,40 @@
+# ESP32 AI 交互屏
+
+ESP32-S3 + 4.3 寸 RGB 触摸屏的交互显示固件。当前是开发初版：双眼眨眼、自动张望和触摸跟随，支持两种眼睛配色，提供 MQTT 状态、表情和触摸接口。显示、触摸代码来自本工作区已在白色面板实测的工程；新工程和联网功能需要重新实机验证。
+
+## 硬件和构建
+
+当前硬件为 16 MB Flash、8 MB 八线 PSRAM，480×272 RGB565，FT7511 触摸；屏幕使用 9 MHz 像素时钟，理论扫描频率约 59.94 Hz。GPIO 和时序继承 `esp32_rgb_panel_test/official_rgb_example`。白色面板的背光升压采样电阻已由用户从 10 Ω 更改为 51 Ω；不同面板请先核对规格和供电。
+
+使用 ESP-IDF 5.5.5：
+
+```sh
+source ~/.espressif/tools/activate_idf_v5.5.5.sh
+idf.py menuconfig   # AI display connectivity，可选开启网络并设置默认样式
+idf.py build
+idf.py -p /dev/ttyACM0 flash monitor
+```
+
+默认不连接网络。通过 menuconfig 设置 Wi-Fi、MQTT URI、账号、密码与每台设备唯一的主题前缀；配置保存在本机 `sdkconfig`，被 Git 忽略。凭据会编入固件，请保护本地配置、构建文件和设备。修改 defaults 后已有 sdkconfig 不会自动覆盖。项目不会自动擦除 NVS。
+
+## MQTT 接口
+
+默认前缀 `ai_display/eyes01`；下面主题中的 `<prefix>` 替换为配置值。使用 UTF-8 纯文本指令，名称区分大小写；未知指令忽略。可用任何 MQTT 客户端或 HA 自动化发送。
+
+| 主题 | 方向 | 内容 |
+|---|---|---|
+| `<prefix>/set/state` | 接收 | `auto`、`idle`、`listening`、`thinking`、`speaking` |
+| `<prefix>/set/expression` | 接收 | `curious`、`happy`、`surprised`、`sleepy`、`clear` |
+| `<prefix>/set/style` | 接收 | `ocean`、`amber` |
+| `<prefix>/event/touch` | 发布 | `{"pressed":true,"x":240,"y":136}`；按下、松开及按住时约每 200 ms 发布 |
+| `<prefix>/availability` | 发布 | `online` / `offline`，保留消息和遗嘱 |
+
+表情持续 3 秒后恢复状态，`clear` 立即清除；状态保持到下次设置，`auto` 恢复自动轮换。样式运行时切换，重启恢复 menuconfig 的默认值。当前多个调用者按消息到达顺序覆盖，尚无优先级或状态超时；触摸事件是实时事件，不离线补发，坐标是原始屏幕坐标。建议不要对临时表情发送 retained 消息。MQTT 断开时动画和触摸跟随仍独立运行。
+
+## 版本管理
+
+Git tag 使用 `v主版本.次版本.修订号`。构建版本以 Git describe 为基础，tag 后增加提交数和短哈希，有未提交的已跟踪变更时加 `-dirty`。固件构建后请记录 Git 状态与版本；构建产物和真实凭据不入库。
+
+## 后续方向
+
+增加不同造型（不仅是配色）、动作与手势、状态回报和设备发现、命令优先级及超时、配网与安全连接，以及 HA / Hermes / ROS 桥接。它们尚未实现，需要按实机性能和使用方式逐步验证。
