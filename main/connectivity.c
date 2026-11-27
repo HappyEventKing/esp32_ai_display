@@ -10,6 +10,7 @@
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "esp_timer.h"
+#include "esp_mac.h"
 #include "network.h"
 #include "web.h"
 
@@ -20,6 +21,50 @@ static esp_mqtt_client_handle_t client;
 static volatile bool connected;
 static mqtt_settings_t settings;
 static char topic_command[128], topic_availability[128], topic_touch[128], topic_prefix[104];
+static char topic_style_state[128], topic_mode_state[128], topic_expression_state[128];
+static char unique_id[32];
+
+static void publish_discovery(const char *component, const char *object, const char *payload)
+{
+    char topic[192];
+    int n = snprintf(topic, sizeof(topic), "%s/%s/%s_%s/config", settings.discovery_prefix, component, unique_id, object);
+    if (n > 0 && n < sizeof(topic)) esp_mqtt_client_publish(client, topic, payload, 0, 1, 1);
+}
+
+static void publish_ha_discovery(void)
+{
+    if (!settings.discovery_prefix[0]) return;
+    char mac[13], payload[768];
+    uint8_t address[6];
+    esp_read_mac(address, ESP_MAC_WIFI_STA);
+    snprintf(mac, sizeof(mac), "%02X%02X%02X%02X%02X%02X", address[0], address[1], address[2], address[3], address[4], address[5]);
+    snprintf(unique_id, sizeof(unique_id), "aied_%s", mac);
+    if (!settings.discovery_enabled) {
+        publish_discovery("select", "style", "");
+        publish_discovery("select", "mode", "");
+        const char *expressions[] = {"curious", "happy", "surprised", "sleepy"};
+        for (size_t i = 0; i < sizeof(expressions) / sizeof(expressions[0]); i++) publish_discovery("button", expressions[i], "");
+        publish_discovery("binary_sensor", "touch", "");
+        publish_discovery("sensor", "touch_x", "");
+        publish_discovery("sensor", "touch_y", "");
+        return;
+    }
+    snprintf(payload, sizeof(payload), "{\"name\":\"Style\",\"unique_id\":\"%s_style\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/style\",\"options\":[\"ocean\",\"amber\"],\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"],\"name\":\"%s\",\"manufacturer\":\"ESP32 AI Display\",\"model\":\"4.3 inch RGB Touch\"}}", unique_id, topic_style_state, settings.prefix, topic_availability, unique_id, settings.device_name);
+    publish_discovery("select", "style", payload);
+    snprintf(payload, sizeof(payload), "{\"name\":\"Mode\",\"unique_id\":\"%s_mode\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/state\",\"options\":[\"auto\",\"idle\",\"listening\",\"thinking\",\"speaking\"],\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_mode_state, settings.prefix, topic_availability, unique_id);
+    publish_discovery("select", "mode", payload);
+    const char *expressions[] = {"curious", "happy", "surprised", "sleepy"};
+    for (size_t i = 0; i < sizeof(expressions) / sizeof(expressions[0]); i++) {
+        snprintf(payload, sizeof(payload), "{\"name\":\"%s\",\"unique_id\":\"%s_expression_%s\",\"command_topic\":\"%s/set/expression\",\"payload_press\":\"%s\",\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", expressions[i], unique_id, expressions[i], settings.prefix, expressions[i], topic_availability, unique_id);
+        publish_discovery("button", expressions[i], payload);
+    }
+    snprintf(payload, sizeof(payload), "{\"name\":\"Touch\",\"unique_id\":\"%s_touch\",\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.pressed }}\",\"payload_on\":\"true\",\"payload_off\":\"false\",\"device_class\":\"occupancy\",\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_touch, topic_availability, unique_id);
+    publish_discovery("binary_sensor", "touch", payload);
+    snprintf(payload, sizeof(payload), "{\"name\":\"Touch X\",\"unique_id\":\"%s_touch_x\",\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.x }}\",\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_touch, topic_availability, unique_id);
+    publish_discovery("sensor", "touch_x", payload);
+    snprintf(payload, sizeof(payload), "{\"name\":\"Touch Y\",\"unique_id\":\"%s_touch_y\",\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.y }}\",\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_touch, topic_availability, unique_id);
+    publish_discovery("sensor", "touch_y", payload);
+}
 
 static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -28,6 +73,8 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         connected = true;
         esp_mqtt_client_subscribe(client, topic_command, 1);
         esp_mqtt_client_publish(client, topic_availability, "online", 0, 1, 1);
+        publish_ha_discovery();
+        connectivity_publish_display_state(settings.default_style ? "amber" : "ocean", "auto", "clear");
         ESP_LOGI(TAG, "MQTT connected");
     } else if (id == MQTT_EVENT_DISCONNECTED) {
         connected = false;
@@ -54,6 +101,35 @@ esp_err_t mqtt_settings_save(const mqtt_settings_t *v)
     nvs_close(n);
     return err;
 }
+esp_err_t mqtt_settings_load(mqtt_settings_t *v)
+{
+    nvs_handle_t n;
+    esp_err_t err = nvs_open("ai_mqtt", NVS_READONLY, &n);
+    if (err != ESP_OK) return err;
+    size_t size = sizeof(*v);
+    err = nvs_get_blob(n, "config", v, &size);
+    nvs_close(n);
+    if (err != ESP_OK) return err;
+    const size_t legacy_size = offsetof(mqtt_settings_t, device_name);
+    if (size == legacy_size) {
+        memset((uint8_t *)v + legacy_size, 0, sizeof(*v) - legacy_size);
+        strlcpy(v->device_name, "AI Display", sizeof(v->device_name));
+        strlcpy(v->discovery_prefix, "homeassistant", sizeof(v->discovery_prefix));
+        v->discovery_enabled = true;
+    } else if (size != sizeof(*v)) {
+        memset(v, 0, sizeof(*v));
+        return ESP_ERR_INVALID_SIZE;
+    }
+    return ESP_OK;
+}
+uint8_t connectivity_default_style(void) { return settings.default_style; }
+void connectivity_publish_display_state(const char *style, const char *state, const char *expression)
+{
+    if (!connected || !settings.discovery_enabled) return;
+    if (style) esp_mqtt_client_publish(client, topic_style_state, style, 0, 1, 1);
+    if (state) esp_mqtt_client_publish(client, topic_mode_state, state, 0, 1, 1);
+    if (expression) esp_mqtt_client_publish(client, topic_expression_state, expression, 0, 1, 1);
+}
 static void mqtt_start_task(void *arg)
 {
     while (!network_online()) vTaskDelay(pdMS_TO_TICKS(1000));
@@ -61,6 +137,9 @@ static void mqtt_start_task(void *arg)
     snprintf(topic_command, sizeof(topic_command), "%s+", topic_prefix);
     snprintf(topic_availability, sizeof(topic_availability), "%s/availability", settings.prefix);
     snprintf(topic_touch, sizeof(topic_touch), "%s/event/touch", settings.prefix);
+    snprintf(topic_style_state, sizeof(topic_style_state), "%s/state/style", settings.prefix);
+    snprintf(topic_mode_state, sizeof(topic_mode_state), "%s/state/mode", settings.prefix);
+    snprintf(topic_expression_state, sizeof(topic_expression_state), "%s/state/expression", settings.prefix);
     esp_mqtt_client_config_t mqtt = {
         .broker.address.uri = settings.uri,
         .credentials.username = settings.user[0] ? settings.user : NULL,
@@ -80,12 +159,8 @@ void connectivity_start(void)
     if (!commands) { ESP_LOGE(TAG, "Cannot allocate command queue"); return; }
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK) { ESP_LOGE(TAG, "NVS init failed: %s", esp_err_to_name(err)); return; }
-    nvs_handle_t n;
-    size_t size = sizeof(settings);
-    if (nvs_open("ai_mqtt", NVS_READONLY, &n) == ESP_OK) {
-        if (nvs_get_blob(n, "config", &settings, &size) != ESP_OK || size != sizeof(settings)) memset(&settings, 0, sizeof(settings));
-        nvs_close(n);
-    }
+    memset(&settings, 0, sizeof(settings));
+    if (mqtt_settings_load(&settings) != ESP_OK) memset(&settings, 0, sizeof(settings));
     if (network_start() != ESP_OK || web_start() != ESP_OK) { ESP_LOGE(TAG, "Network setup failed"); return; }
     if (settings.uri[0] && settings.prefix[0] && xTaskCreate(mqtt_start_task, "mqtt_start", 4096, NULL, 3, NULL) != pdPASS)
         ESP_LOGE(TAG, "Cannot start MQTT task");
@@ -105,7 +180,7 @@ void connectivity_touch(bool pressed, int x, int y)
     if (connected && (pressed != previous || (pressed && now - last >= 200000))) {
         char payload[96];
         snprintf(payload, sizeof(payload), "{\"pressed\":%s,\"x\":%d,\"y\":%d}", pressed ? "true" : "false", x, y);
-        esp_mqtt_client_enqueue(client, topic_touch, payload, 0, 0, 0, true);
+        esp_mqtt_client_enqueue(client, topic_touch, payload, 0, 0, 0, false);
         last = now;
     }
     previous = pressed;
