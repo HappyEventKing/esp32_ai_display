@@ -4,7 +4,7 @@ ESP32-S3 + 4.3 寸 RGB 触摸屏的交互显示固件。当前是开发初版：
 
 ## 硬件和构建
 
-当前硬件为 16 MB Flash、8 MB 八线 PSRAM，480×272 RGB565，FT7511 触摸；屏幕使用 9 MHz 像素时钟，理论扫描频率约 59.94 Hz。GPIO 和时序继承 `esp32_rgb_panel_test/official_rgb_example`。白色面板的背光升压采样电阻已由用户从 10 Ω 更改为 51 Ω；不同面板请先核对规格和供电。
+当前硬件为 16 MB Flash、8 MB 八线 PSRAM，480×272 RGB565，FT7511 触摸；应用分区为 3 MB，保留 NVS 与 PHY 的原有地址。屏幕使用 9 MHz 像素时钟，理论扫描频率约 59.94 Hz。GPIO 和时序继承 `esp32_rgb_panel_test/official_rgb_example`。白色面板的背光升压采样电阻已由用户从 10 Ω 更改为 51 Ω；不同面板请先核对规格和供电。
 
 使用 ESP-IDF 5.5.5：
 
@@ -15,7 +15,7 @@ idf.py build
 idf.py -p /dev/ttyACM0 flash monitor
 ```
 
-默认不连接网络。通过 menuconfig 设置 Wi-Fi、MQTT URI、账号、密码与每台设备唯一的主题前缀；配置保存在本机 `sdkconfig`，被 Git 忽略。凭据会编入固件，请保护本地配置、构建文件和设备。修改 defaults 后已有 sdkconfig 不会自动覆盖。项目不会自动擦除 NVS。
+默认不连接网络。通过 menuconfig 设置 Wi-Fi、MQTT URI、账号、密码与每台设备唯一的主题前缀；配置保存在本机 `sdkconfig`，被 Git 忽略。凭据会编入固件，请保护本地配置、构建文件和设备。默认 mqtt:// 明文传输，请仅在可信网络使用；TLS 配置尚未完成验证。修改 defaults 后已有 sdkconfig 不会自动覆盖。项目不会自动擦除 NVS。
 
 ## MQTT 接口
 
@@ -33,7 +33,7 @@ idf.py -p /dev/ttyACM0 flash monitor
 
 ## 版本管理
 
-Git tag 使用 `v主版本.次版本.修订号`。构建版本以 Git describe 为基础，tag 后增加提交数和短哈希，有未提交的已跟踪变更时加 `-dirty`。固件构建后请记录 Git 状态与版本；构建产物和真实凭据不入库。
+Git tag 使用 `v主版本.次版本.修订号`。构建版本以 Git describe 为基础，tag 后增加提交数和短哈希，有未提交的已跟踪变更时加 `-dirty`。Git 版本变化后先执行 `idf.py reconfigure` 再构建，固件构建后请记录 Git 状态与版本；构建产物和真实凭据不入库。
 
 ## 后续方向
 
