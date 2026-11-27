@@ -1,25 +1,25 @@
 #include "connectivity.h"
-#include "sdkconfig.h"
 #include <stdio.h>
 #include <string.h>
-#if CONFIG_AI_NETWORK_ENABLE
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 #include "esp_event.h"
 #include "esp_log.h"
-#include "esp_netif.h"
-#include "esp_wifi.h"
 #include "mqtt_client.h"
 #include "nvs_flash.h"
+#include "nvs.h"
 #include "esp_timer.h"
+#include "network.h"
+#include "web.h"
 
-static const char *TAG = "network";
+static const char *TAG = "mqtt";
 typedef struct { char topic[24]; char value[48]; } command_t;
 static QueueHandle_t commands;
 static esp_mqtt_client_handle_t client;
 static volatile bool connected;
-static bool mqtt_started;
-static char topic_command[160], topic_availability[160], topic_touch[160];
+static mqtt_settings_t settings;
+static char topic_command[128], topic_availability[128], topic_touch[128], topic_prefix[104];
 
 static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -33,11 +33,9 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         connected = false;
         ESP_LOGW(TAG, "MQTT disconnected");
     } else if (id == MQTT_EVENT_DATA) {
-        const char *prefix = CONFIG_AI_MQTT_PREFIX "/set/";
-        size_t plen = strlen(prefix);
-        // Reject fragmented, oversized or malformed messages instead of accepting partial commands.
+        size_t plen = strlen(topic_prefix);
         if (event->current_data_offset || event->data_len != event->total_data_len ||
-            event->topic_len <= plen || memcmp(event->topic, prefix, plen) ||
+            event->topic_len <= plen || memcmp(event->topic, topic_prefix, plen) ||
             event->topic_len - plen >= sizeof(((command_t *)0)->topic) ||
             event->data_len <= 0 || event->data_len >= sizeof(((command_t *)0)->value)) return;
         command_t cmd = {0};
@@ -46,57 +44,59 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         if (xQueueSend(commands, &cmd, 0) != pdTRUE) ESP_LOGW(TAG, "Command queue full");
     }
 }
-static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+esp_err_t mqtt_settings_save(const mqtt_settings_t *v)
 {
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) esp_wifi_connect();
-    else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        connected = false;
-        esp_wifi_connect();
-    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP && client && !mqtt_started) {
-        if (esp_mqtt_client_start(client) == ESP_OK) mqtt_started = true;
-    }
+    nvs_handle_t n;
+    esp_err_t err = nvs_open("ai_mqtt", NVS_READWRITE, &n);
+    if (err != ESP_OK) return err;
+    err = nvs_set_blob(n, "config", v, sizeof(*v));
+    if (err == ESP_OK) err = nvs_commit(n);
+    nvs_close(n);
+    return err;
 }
-void connectivity_start(void)
+static void mqtt_start_task(void *arg)
 {
-    if (!CONFIG_AI_WIFI_SSID[0]) { ESP_LOGW(TAG, "Wi-Fi SSID is empty; running offline"); return; }
-    commands = xQueueCreate(16, sizeof(command_t));
-    if (!commands) { ESP_LOGE(TAG, "Cannot allocate command queue"); return; }
-    snprintf(topic_command, sizeof(topic_command), "%s/set/+", CONFIG_AI_MQTT_PREFIX);
-    snprintf(topic_availability, sizeof(topic_availability), "%s/availability", CONFIG_AI_MQTT_PREFIX);
-    snprintf(topic_touch, sizeof(topic_touch), "%s/event/touch", CONFIG_AI_MQTT_PREFIX);
-    esp_err_t err = nvs_flash_init();
-    // Never erase existing NVS automatically.
-    if (err != ESP_OK) { ESP_LOGE(TAG, "NVS init failed: %s", esp_err_to_name(err)); return; }
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&init));
-    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event, NULL));
+    while (!network_online()) vTaskDelay(pdMS_TO_TICKS(1000));
+    snprintf(topic_prefix, sizeof(topic_prefix), "%s/set/", settings.prefix);
+    snprintf(topic_command, sizeof(topic_command), "%s+", topic_prefix);
+    snprintf(topic_availability, sizeof(topic_availability), "%s/availability", settings.prefix);
+    snprintf(topic_touch, sizeof(topic_touch), "%s/event/touch", settings.prefix);
     esp_mqtt_client_config_t mqtt = {
-        .broker.address.uri = CONFIG_AI_MQTT_URI,
-        .credentials.username = CONFIG_AI_MQTT_USER[0] ? CONFIG_AI_MQTT_USER : NULL,
-        .credentials.authentication.password = CONFIG_AI_MQTT_PASSWORD[0] ? CONFIG_AI_MQTT_PASSWORD : NULL,
+        .broker.address.uri = settings.uri,
+        .credentials.username = settings.user[0] ? settings.user : NULL,
+        .credentials.authentication.password = settings.password[0] ? settings.password : NULL,
         .session.last_will = { .topic = topic_availability, .msg = "offline", .qos = 1, .retain = 1 },
     };
     client = esp_mqtt_client_init(&mqtt);
-    if (!client) { ESP_LOGE(TAG, "MQTT init failed"); return; }
-    esp_mqtt_client_register_event(client, ESP_EVENT_ANY_ID, mqtt_event, NULL);
-    wifi_config_t wifi = {0};
-    snprintf((char *)wifi.sta.ssid, sizeof(wifi.sta.ssid), "%s", CONFIG_AI_WIFI_SSID);
-    snprintf((char *)wifi.sta.password, sizeof(wifi.sta.password), "%s", CONFIG_AI_WIFI_PASSWORD);
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi));
-    ESP_ERROR_CHECK(esp_wifi_start());
+    if (client) {
+        esp_mqtt_client_register_event(client, ESP_EVENT_ANY_ID, mqtt_event, NULL);
+        if (esp_mqtt_client_start(client) != ESP_OK) ESP_LOGE(TAG, "MQTT start failed");
+    } else ESP_LOGE(TAG, "MQTT init failed");
+    vTaskDelete(NULL);
+}
+void connectivity_start(void)
+{
+    commands = xQueueCreate(16, sizeof(command_t));
+    if (!commands) { ESP_LOGE(TAG, "Cannot allocate command queue"); return; }
+    esp_err_t err = nvs_flash_init();
+    if (err != ESP_OK) { ESP_LOGE(TAG, "NVS init failed: %s", esp_err_to_name(err)); return; }
+    nvs_handle_t n;
+    size_t size = sizeof(settings);
+    if (nvs_open("ai_mqtt", NVS_READONLY, &n) == ESP_OK) {
+        if (nvs_get_blob(n, "config", &settings, &size) != ESP_OK || size != sizeof(settings)) memset(&settings, 0, sizeof(settings));
+        nvs_close(n);
+    }
+    if (network_start() != ESP_OK || web_start() != ESP_OK) { ESP_LOGE(TAG, "Network setup failed"); return; }
+    if (settings.uri[0] && settings.prefix[0] && xTaskCreate(mqtt_start_task, "mqtt_start", 4096, NULL, 3, NULL) != pdPASS)
+        ESP_LOGE(TAG, "Cannot start MQTT task");
 }
 bool connectivity_next_command(char *topic, size_t ts, char *value, size_t vs)
 {
     command_t cmd;
     if (!commands || xQueueReceive(commands, &cmd, 0) != pdTRUE) return false;
-    snprintf(topic, ts, "%s", cmd.topic); snprintf(value, vs, "%s", cmd.value);
-    return true;
+    snprintf(topic, ts, "%s", cmd.topic); snprintf(value, vs, "%s", cmd.value); return true;
 }
+bool connectivity_online(void) { return connected; }
 void connectivity_touch(bool pressed, int x, int y)
 {
     static bool previous;
@@ -110,8 +110,3 @@ void connectivity_touch(bool pressed, int x, int y)
     }
     previous = pressed;
 }
-#else
-void connectivity_start(void) {}
-bool connectivity_next_command(char *t, size_t ts, char *v, size_t vs) { return false; }
-void connectivity_touch(bool pressed, int x, int y) {}
-#endif

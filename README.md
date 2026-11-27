@@ -10,16 +10,22 @@ ESP32-S3 + 4.3 寸 RGB 触摸屏的交互显示固件。当前是开发初版：
 
 ```sh
 source ~/.espressif/tools/activate_idf_v5.5.5.sh
-idf.py menuconfig   # AI display connectivity，可选开启网络并设置默认样式
+idf.py menuconfig   # 可选设置默认样式
 idf.py build
 idf.py -p /dev/ttyACM0 flash monitor
 ```
 
-默认不连接网络。通过 menuconfig 设置 Wi-Fi、MQTT URI、账号、密码与每台设备唯一的主题前缀；配置保存在本机 `sdkconfig`，被 Git 忽略。凭据会编入固件，请保护本地配置、构建文件和设备。默认 mqtt:// 明文传输，请仅在可信网络使用；TLS 配置尚未完成验证。修改 defaults 后已有 sdkconfig 不会自动覆盖。项目不会自动擦除 NVS。
+## 网页配网
+
+首次上电后，串口会显示设备生成的 WPA2 热点 `AI-EYES-xxxxxx` 及密码。连接热点并打开 `http://192.168.4.1/`，先填写并保存 MQTT，再输入 2.4 GHz Wi-Fi 并连接，最后重启使 MQTT 设置生效。页面默认填入本设备使用的 Wi-Fi 名称及 NanoMQ 地址，可按实际修改。用户名和密码可留空；每次保存 MQTT 会替换全部字段，修改时需重新填写密码。设备网络 IP 显示在串口日志中，也可从路由器查询。
+
+成功联网约 15 秒后热点关闭；Wi-Fi 断开约 60 秒重新打开。Wi-Fi 凭据只有成功连接后才保存，失败时尝试恢复旧配置。配置及随机热点密码保存在独立 NVS 命名空间中；NVS 初始化失败不会自动擦除。网页不会返回密码。更换 Wi-Fi 和 MQTT 可从家庭网络上的设备网页操作；网页不提供登录和 HTTPS，MQTT 使用明文 `mqtt://`，仅适合可信局域网，不要暴露到公网。请保护设备和串口日志。
+
+MQTT 设置生效前、Wi-Fi 离线或 Broker 不可用时，眼睛和触摸跟随仍可工作。固件支持的硬件参数继承原测试项目；联网性能和配网页面需实机验证。`sdkconfig` 和构建产物被 Git 忽略。
 
 ## MQTT 接口
 
-默认前缀 `ai_display/eyes01`；下面主题中的 `<prefix>` 替换为配置值。使用 UTF-8 纯文本指令，名称区分大小写；未知指令忽略。可用任何 MQTT 客户端或 HA 自动化发送。
+网页默认前缀 `ai_display/eyes01`，每台设备需使用不同前缀；下面主题中的 `<prefix>` 替换为配置值。使用 UTF-8 纯文本指令，名称区分大小写；未知指令忽略。可用任何 MQTT 客户端或 HA 自动化发送。
 
 | 主题 | 方向 | 内容 |
 |---|---|---|

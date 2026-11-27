@@ -174,33 +174,6 @@ menu "Panel animation"
 endmenu
 
 menu "AI display connectivity"
-    config AI_NETWORK_ENABLE
-        bool "Enable Wi-Fi and MQTT"
-        default n
-    config AI_WIFI_SSID
-        string "Wi-Fi SSID"
-        depends on AI_NETWORK_ENABLE
-        default ""
-    config AI_WIFI_PASSWORD
-        string "Wi-Fi password (stored in local sdkconfig)"
-        depends on AI_NETWORK_ENABLE
-        default ""
-    config AI_MQTT_URI
-        string "MQTT broker URI"
-        depends on AI_NETWORK_ENABLE
-        default "mqtt://192.168.1.2:1883"
-    config AI_MQTT_USER
-        string "MQTT username"
-        depends on AI_NETWORK_ENABLE
-        default ""
-    config AI_MQTT_PASSWORD
-        string "MQTT password (stored in local sdkconfig)"
-        depends on AI_NETWORK_ENABLE
-        default ""
-    config AI_MQTT_PREFIX
-        string "MQTT topic prefix (unique per device)"
-        depends on AI_NETWORK_ENABLE
-        default "ai_display/eyes01"
     choice AI_STYLE
         prompt "Default eye style"
         default AI_STYLE_OCEAN
