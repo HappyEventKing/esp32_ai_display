@@ -22,6 +22,7 @@ static volatile bool connected;
 static mqtt_settings_t settings;
 static char topic_command[128], topic_availability[128], topic_touch[128], topic_prefix[104];
 static char topic_style_state[128], topic_mode_state[128], topic_expression_state[128];
+static char topic_layout_state[128];
 static char unique_id[32];
 
 static void publish_discovery(const char *component, const char *object, const char *payload)
@@ -34,7 +35,7 @@ static void publish_discovery(const char *component, const char *object, const c
 static void publish_ha_discovery(void)
 {
     if (!settings.discovery_prefix[0]) return;
-    char mac[13], payload[768];
+    char mac[13], payload[1200];
     uint8_t address[6];
     esp_read_mac(address, ESP_MAC_WIFI_STA);
     snprintf(mac, sizeof(mac), "%02X%02X%02X%02X%02X%02X", address[0], address[1], address[2], address[3], address[4], address[5]);
@@ -42,18 +43,21 @@ static void publish_ha_discovery(void)
     if (!settings.discovery_enabled) {
         publish_discovery("select", "style", "");
         publish_discovery("select", "mode", "");
-        const char *expressions[] = {"curious", "happy", "surprised", "sleepy"};
+        publish_discovery("select", "layout", "");
+        const char *expressions[] = {"neutral", "curious", "happy", "surprised", "sleepy", "sad", "angry", "love", "confused", "excited", "clear"};
         for (size_t i = 0; i < sizeof(expressions) / sizeof(expressions[0]); i++) publish_discovery("button", expressions[i], "");
         publish_discovery("binary_sensor", "touch", "");
         publish_discovery("sensor", "touch_x", "");
         publish_discovery("sensor", "touch_y", "");
         return;
     }
-    snprintf(payload, sizeof(payload), "{\"name\":\"Style\",\"unique_id\":\"%s_style\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/style\",\"options\":[\"ocean\",\"amber\"],\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"],\"name\":\"%s\",\"manufacturer\":\"ESP32 AI Display\",\"model\":\"4.3 inch RGB Touch\"}}", unique_id, topic_style_state, settings.prefix, topic_availability, unique_id, settings.device_name);
+    snprintf(payload, sizeof(payload), "{\"name\":\"Color palette\",\"unique_id\":\"%s_style\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/style\",\"options\":[\"ocean\",\"amber\",\"rose\",\"mono\"],\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"],\"name\":\"%s\",\"manufacturer\":\"ESP32 AI Display\",\"model\":\"4.3 inch RGB Touch\"}}", unique_id, topic_style_state, settings.prefix, topic_availability, unique_id, settings.device_name);
     publish_discovery("select", "style", payload);
+    snprintf(payload, sizeof(payload), "{\"name\":\"Layout\",\"unique_id\":\"%s_layout\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/layout\",\"options\":[\"eyes\",\"nose\",\"eyes_nose\",\"mouth\",\"eyes_mouth\",\"nose_mouth\",\"face\",\"ears\",\"eyes_ears\",\"nose_ears\",\"eyes_nose_ears\",\"mouth_ears\",\"eyes_mouth_ears\",\"nose_mouth_ears\",\"full\"],\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_layout_state, settings.prefix, topic_availability, unique_id);
+    publish_discovery("select", "layout", payload);
     snprintf(payload, sizeof(payload), "{\"name\":\"Mode\",\"unique_id\":\"%s_mode\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/state\",\"options\":[\"auto\",\"idle\",\"listening\",\"thinking\",\"speaking\"],\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_mode_state, settings.prefix, topic_availability, unique_id);
     publish_discovery("select", "mode", payload);
-    const char *expressions[] = {"curious", "happy", "surprised", "sleepy"};
+    const char *expressions[] = {"neutral", "curious", "happy", "surprised", "sleepy", "sad", "angry", "love", "confused", "excited", "clear"};
     for (size_t i = 0; i < sizeof(expressions) / sizeof(expressions[0]); i++) {
         snprintf(payload, sizeof(payload), "{\"name\":\"%s\",\"unique_id\":\"%s_expression_%s\",\"command_topic\":\"%s/set/expression\",\"payload_press\":\"%s\",\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", expressions[i], unique_id, expressions[i], settings.prefix, expressions[i], topic_availability, unique_id);
         publish_discovery("button", expressions[i], payload);
@@ -74,7 +78,7 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         esp_mqtt_client_subscribe(client, topic_command, 1);
         esp_mqtt_client_publish(client, topic_availability, "online", 0, 1, 1);
         publish_ha_discovery();
-        connectivity_publish_display_state(settings.default_style ? "amber" : "ocean", "auto", "clear");
+        connectivity_publish_display_state((const char *[]){"ocean","amber","rose","mono"}[settings.default_style & 3], connectivity_default_layout(), "auto", "clear");
         ESP_LOGI(TAG, "MQTT connected");
     } else if (id == MQTT_EVENT_DISCONNECTED) {
         connected = false;
@@ -116,6 +120,10 @@ esp_err_t mqtt_settings_load(mqtt_settings_t *v)
         strlcpy(v->device_name, "AI Display", sizeof(v->device_name));
         strlcpy(v->discovery_prefix, "homeassistant", sizeof(v->discovery_prefix));
         v->discovery_enabled = true;
+        strlcpy(v->default_layout, "eyes", sizeof(v->default_layout));
+    } else if (size == offsetof(mqtt_settings_t, default_layout)) {
+        memset((uint8_t *)v + size, 0, sizeof(*v) - size);
+        strlcpy(v->default_layout, "eyes", sizeof(v->default_layout));
     } else if (size != sizeof(*v)) {
         memset(v, 0, sizeof(*v));
         return ESP_ERR_INVALID_SIZE;
@@ -123,10 +131,12 @@ esp_err_t mqtt_settings_load(mqtt_settings_t *v)
     return ESP_OK;
 }
 uint8_t connectivity_default_style(void) { return settings.default_style; }
-void connectivity_publish_display_state(const char *style, const char *state, const char *expression)
+const char *connectivity_default_layout(void) { return settings.default_layout[0] ? settings.default_layout : "eyes"; }
+void connectivity_publish_display_state(const char *style, const char *layout, const char *state, const char *expression)
 {
     if (!connected || !settings.discovery_enabled) return;
     if (style) esp_mqtt_client_publish(client, topic_style_state, style, 0, 1, 1);
+    if (layout) esp_mqtt_client_publish(client, topic_layout_state, layout, 0, 1, 1);
     if (state) esp_mqtt_client_publish(client, topic_mode_state, state, 0, 1, 1);
     if (expression) esp_mqtt_client_publish(client, topic_expression_state, expression, 0, 1, 1);
 }
@@ -140,6 +150,7 @@ static void mqtt_start_task(void *arg)
     snprintf(topic_style_state, sizeof(topic_style_state), "%s/state/style", settings.prefix);
     snprintf(topic_mode_state, sizeof(topic_mode_state), "%s/state/mode", settings.prefix);
     snprintf(topic_expression_state, sizeof(topic_expression_state), "%s/state/expression", settings.prefix);
+    snprintf(topic_layout_state, sizeof(topic_layout_state), "%s/state/layout", settings.prefix);
     esp_mqtt_client_config_t mqtt = {
         .broker.address.uri = settings.uri,
         .credentials.username = settings.user[0] ? settings.user : NULL,

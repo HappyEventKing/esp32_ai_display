@@ -6,10 +6,11 @@
 <h1>AI 交互屏设置</h1><p id="status">正在读取设备状态…</p>
 <section><h2>屏幕</h2><form action="/mqtt">
 <label>设备名称<input name="device_name" id="device_name" maxlength="40" required></label>
-<label>默认样式<select name="style" id="style"><option value="ocean">Ocean</option><option value="amber">Amber</option></select></label>
+<label>配色<select name="style" id="style"><option value="ocean">Ocean</option><option value="amber">Amber</option><option value="rose">Rose</option><option value="mono">Mono</option></select></label>
+<label>默认脸部布局<select name="layout" id="layout"><option value="eyes">只有眼睛</option><option value="nose">只有鼻子</option><option value="eyes_nose">眼睛和鼻子</option><option value="mouth">只有嘴巴</option><option value="eyes_mouth">眼睛和嘴巴</option><option value="nose_mouth">鼻子和嘴巴</option><option value="face">眼睛、鼻子和嘴巴</option><option value="ears">只有耳朵</option><option value="eyes_ears">眼睛和耳朵</option><option value="nose_ears">鼻子和耳朵</option><option value="eyes_nose_ears">眼睛、鼻子和耳朵</option><option value="mouth_ears">嘴巴和耳朵</option><option value="eyes_mouth_ears">眼睛、嘴巴和耳朵</option><option value="nose_mouth_ears">鼻子、嘴巴和耳朵</option><option value="full">完整脸部</option></select></label>
 <label class="check"><input type="checkbox" name="discovery" value="1" id="discovery">在 Home Assistant 中自动发现设备和控制项</label>
 <label>HA MQTT 发现前缀<input name="discovery_prefix" id="discovery_prefix" maxlength="63" required></label>
-<small>发现控制项包含样式、状态、四种表情按钮和触摸坐标。修改后重启设备生效。</small>
+<small>发现控制项包含配色、部件布局、运行状态、11 种表情按钮和触摸坐标。修改后重启设备生效。</small>
 </section><section><h2>MQTT</h2>
 <label>Broker 地址<input name="uri" id="uri" maxlength="127" required></label>
 <label>用户名<input name="user" id="user" maxlength="63" autocomplete="username"></label>
@@ -23,7 +24,7 @@
 <button>连接并保存 Wi-Fi</button></form><small>连接成功后设置热点约 15 秒关闭。</small>
 </section><section><h2>应用设置</h2><form action="/restart"><button>重启设备并应用保存设置</button></form><p id="result"></p></section>
 <script>
-async function loadSettings(){try{const s=await(await fetch('/settings',{cache:'no-store'})).json();for(const k of ['uri','prefix','device_name','discovery_prefix'])document.querySelector('#'+k).value=s[k]||'';document.querySelector('#style').value=s.style||'ocean';document.querySelector('#discovery').checked=s.discovery!==false}catch{document.querySelector('#uri').value='mqtt://192.168.12.113:1883';document.querySelector('#prefix').value='ai_display/eyes01';document.querySelector('#device_name').value='AI Display';document.querySelector('#discovery_prefix').value='homeassistant';document.querySelector('#discovery').checked=true}}
+async function loadSettings(){try{const s=await(await fetch('/settings',{cache:'no-store'})).json();for(const k of ['uri','prefix','device_name','discovery_prefix'])document.querySelector('#'+k).value=s[k]||'';document.querySelector('#style').value=s.style||'ocean';document.querySelector('#layout').value=s.layout||'eyes';document.querySelector('#discovery').checked=s.discovery!==false}catch{document.querySelector('#uri').value='mqtt://192.168.12.113:1883';document.querySelector('#prefix').value='ai_display/eyes01';document.querySelector('#device_name').value='AI Display';document.querySelector('#discovery_prefix').value='homeassistant';document.querySelector('#discovery').checked=true}}
 async function status(){try{let s=await(await fetch('/status',{cache:'no-store'})).json();document.querySelector('#status').textContent='Wi-Fi：'+(s.wifi?'已连接':'未连接')+'　 MQTT：'+(s.mqtt?'已连接':'未连接')}catch{document.querySelector('#status').textContent='设备暂时无法访问'}}loadSettings();status();setInterval(status,5000);
 document.querySelectorAll('form').forEach(f=>f.addEventListener('submit',async e=>{e.preventDefault();let out=document.querySelector('#result');out.textContent='正在处理…';try{let r=await fetch(f.action,{method:'POST',body:new URLSearchParams(new FormData(f))});out.textContent=await r.text()}catch{out.textContent='连接中断，请检查设备状态。'}out.scrollIntoView({behavior:'smooth'})}));
 </script></body></html>
