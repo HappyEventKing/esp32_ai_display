@@ -31,12 +31,9 @@ static int touch_x, touch_y, current_mood = -1;
 static float gaze_x, gaze_y, open_height = 128, brow_y = 42;
 static int state_mood = -1, expression_mood = -1;
 static uint32_t expression_tick;
-#if CONFIG_AI_STYLE_AMBER
-static int style = 1;
-#else
-static int style = 0;
-#endif
+static int style;
 static const char *moods[] = {"curious", "happy", "surprised", "sleepy"};
+static const char *mode_names[] = {"auto", "idle", "speaking", "listening", "thinking"};
 
 static lv_obj_t *shape(lv_obj_t *parent, uint32_t color, int radius)
 {
@@ -79,11 +76,16 @@ static void animate_eyes(lv_timer_t *timer)
             else if (!strcmp(value, "thinking")) state_mood = 0;
             else if (!strcmp(value, "speaking")) state_mood = 1;
             else if (!strcmp(value, "auto")) state_mood = -1;
+            const char *mode = !strcmp(value, "idle") ? mode_names[1] :
+                !strcmp(value, "speaking") ? mode_names[2] : !strcmp(value, "listening") ? mode_names[3] :
+                !strcmp(value, "thinking") ? mode_names[4] : !strcmp(value, "auto") ? mode_names[0] : NULL;
+            connectivity_publish_display_state(NULL, mode, NULL);
         } else if (!strcmp(command, "expression")) {
             for (int i = 0; i < 4; i++) if (!strcmp(value, moods[i])) {
                 expression_mood = i; expression_tick = lv_tick_get(); break;
             }
             if (!strcmp(value, "clear")) expression_mood = -1;
+            if (!strcmp(value, "clear")) connectivity_publish_display_state(NULL, NULL, "clear");
         } else if (!strcmp(command, "style")) {
             int next = !strcmp(value, "ocean") ? 0 : !strcmp(value, "amber") ? 1 : -1;
             if (next >= 0 && next != style) {
@@ -93,6 +95,7 @@ static void animate_eyes(lv_timer_t *timer)
                     lv_obj_set_style_bg_color(eyes[i].iris, lv_color_hex(style ? 0xffbc42 : IRIS_COLOR), 0);
                     lv_obj_set_style_bg_color(eyes[i].brow, lv_color_hex(style ? 0xffd685 : 0x62dce7), 0);
                 }
+                connectivity_publish_display_state(style ? "amber" : "ocean", NULL, NULL);
             }
         }
     }
@@ -165,6 +168,7 @@ static void animate_eyes(lv_timer_t *timer)
 
 void example_lvgl_demo_ui(lv_display_t *disp)
 {
+    style = connectivity_default_style() ? 1 : 0;
     lv_obj_t *screen = lv_display_get_screen_active(disp);
     lv_obj_set_style_bg_color(screen, lv_color_hex(BG_COLOR), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
