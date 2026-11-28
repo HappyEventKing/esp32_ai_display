@@ -26,6 +26,8 @@ static char topic_layout_state[128];
 static char topic_intensity_state[128];
 static char unique_id[32];
 static int current_intensity = 75;
+static portMUX_TYPE state_lock = portMUX_INITIALIZER_UNLOCKED;
+static char current_style[12], current_layout[24], current_mode[16] = "auto", current_expression[24] = "clear";
 
 static void publish_discovery(const char *component, const char *object, const char *payload)
 {
@@ -86,8 +88,15 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         esp_mqtt_client_subscribe(client, topic_command, 1);
         esp_mqtt_client_publish(client, topic_availability, "online", 0, 1, 1);
         publish_ha_discovery();
-        connectivity_publish_display_state((const char *[]){"ocean","amber","rose","mono"}[settings.default_style & 3], connectivity_default_layout(), "auto", "clear");
-        connectivity_publish_intensity(current_intensity);
+        char style[sizeof(current_style)], layout[sizeof(current_layout)], mode[sizeof(current_mode)], expression[sizeof(current_expression)];
+        int intensity;
+        portENTER_CRITICAL(&state_lock);
+        memcpy(style, current_style, sizeof(style)); memcpy(layout, current_layout, sizeof(layout));
+        memcpy(mode, current_mode, sizeof(mode)); memcpy(expression, current_expression, sizeof(expression));
+        intensity = current_intensity;
+        portEXIT_CRITICAL(&state_lock);
+        connectivity_publish_display_state(style, layout, mode, expression);
+        connectivity_publish_intensity(intensity);
         ESP_LOGI(TAG, "MQTT connected");
     } else if (id == MQTT_EVENT_DISCONNECTED) {
         connected = false;
@@ -143,7 +152,13 @@ uint8_t connectivity_default_style(void) { return settings.default_style; }
 const char *connectivity_default_layout(void) { return settings.default_layout[0] ? settings.default_layout : "eyes"; }
 void connectivity_publish_display_state(const char *style, const char *layout, const char *state, const char *expression)
 {
-    if (!connected || !settings.discovery_enabled) return;
+    portENTER_CRITICAL(&state_lock);
+    if (style) strlcpy(current_style, style, sizeof(current_style));
+    if (layout) strlcpy(current_layout, layout, sizeof(current_layout));
+    if (state) strlcpy(current_mode, state, sizeof(current_mode));
+    if (expression) strlcpy(current_expression, expression, sizeof(current_expression));
+    portEXIT_CRITICAL(&state_lock);
+    if (!connected) return;
     if (style) esp_mqtt_client_publish(client, topic_style_state, style, 0, 1, 1);
     if (layout) esp_mqtt_client_publish(client, topic_layout_state, layout, 0, 1, 1);
     if (state) esp_mqtt_client_publish(client, topic_mode_state, state, 0, 1, 1);
@@ -151,7 +166,9 @@ void connectivity_publish_display_state(const char *style, const char *layout, c
 }
 void connectivity_publish_intensity(int intensity)
 {
+    portENTER_CRITICAL(&state_lock);
     current_intensity = intensity;
+    portEXIT_CRITICAL(&state_lock);
     if (!connected) return;
     char value[4];
     snprintf(value, sizeof(value), "%d", intensity);
@@ -190,6 +207,8 @@ void connectivity_start(void)
     if (err != ESP_OK) { ESP_LOGE(TAG, "NVS init failed: %s", esp_err_to_name(err)); return; }
     memset(&settings, 0, sizeof(settings));
     if (mqtt_settings_load(&settings) != ESP_OK) memset(&settings, 0, sizeof(settings));
+    strlcpy(current_style, (const char *[]) {"ocean", "amber", "rose", "mono"}[settings.default_style & 3], sizeof(current_style));
+    strlcpy(current_layout, connectivity_default_layout(), sizeof(current_layout));
     if (network_start() != ESP_OK || web_start() != ESP_OK) { ESP_LOGE(TAG, "Network setup failed"); return; }
     if (settings.uri[0] && settings.prefix[0] && xTaskCreate(mqtt_start_task, "mqtt_start", 4096, NULL, 3, NULL) != pdPASS)
         ESP_LOGE(TAG, "Cannot start MQTT task");

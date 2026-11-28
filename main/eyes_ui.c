@@ -114,7 +114,7 @@ static void draw_mouth(lv_layer_t *l,mood_t m,int k,float t,int cx,int cy,bool l
 }
 static void draw_avatar(lv_event_t *event)
 {
-    lv_layer_t *l=lv_event_get_layer(event);mood_t m=current_mood<0?NEUTRAL:current_mood;
+    lv_layer_t *l=lv_event_get_layer(event);mood_t m=touching?SURPRISE:(current_mood<0?NEUTRAL:current_mood);
     avatar_t a=avatar_for_layout(layout_index);float t=lv_tick_elaps(started)/1000.0f;int k=intensity;
     int dx=0,dy=0;
     if(m==JOY||m==LAUGHTER)dy=-(int)(9*k*fabsf(sinf(t*4))/100);
@@ -170,7 +170,7 @@ void example_lvgl_demo_ui(lv_display_t *disp)
     for(int i=0;i<LENGTH(layout_names);i++)if(!strcmp(configured,layout_names[i]))layout_index=i;
     screen=lv_display_get_screen_active(disp);lv_obj_remove_flag(screen,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_opa(screen,LV_OPA_COVER,0);lv_obj_add_event_cb(screen,draw_avatar,LV_EVENT_DRAW_MAIN_END,NULL);
-    started=lv_tick_get();tick(NULL);lv_timer_create(tick,33,NULL);
+    started=lv_tick_get();tick(NULL);lv_timer_create(tick,16,NULL);
 }
 void example_touch_update(bool pressed,int x,int y,const char *status)
 {
