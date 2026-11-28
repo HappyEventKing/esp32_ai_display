@@ -20,7 +20,7 @@
  const palettes={joy:[42,92,80],laughter:[34,96,78],affection:[337,85,83],shame:[350,78,83],relief:[161,53,81],sadness:[221,58,81],teary:[215,65,85],crying:[215,74,83],sobbing:[237,60,83],wailing:[223,76,82],anger:[13,89,78],curiosity:[162,66,80],surprise:[278,75,85],fear:[263,59,83],disgust:[109,45,79],confusion:[184,58,79],sleepiness:[246,36,81],neutral:[177,49,82]};
  const ink='#263e59',milk='#fffdf2',pink='#62b5ce',water='#44bce8';
  const avatars=['face','eyes','mouth','nose','ear'];
- let state={avatar:'face',emotion:'joy',intensity:65},raf=0;
+ let state={avatar:'face',emotion:'joy',intensity:65},raf=0,motion=0;
  function restore(m){if(!m||!Object.hasOwn(labels,m.emotion)||!Number.isFinite(m.intensity))return;state={avatar:avatars.includes(m.avatar)?m.avatar:'face',emotion:m.emotion,intensity:Math.max(0,Math.min(100,m.intensity))};}
  restore(window.openai?.widgetState?.modelContent);
  const cryLevel=()=>({teary:1,crying:2,sobbing:3,wailing:4}[state.emotion]||0);
@@ -36,7 +36,12 @@
  function eyes(c,k,p,small=false){
   const e=state.emotion,cr=cryLevel(),gap=small?72:92,cy=small?105:126,rx=small?24:36,ry=small?32:47;
   for(const side of [-1,1]){
-   c.save();c.translate(240+side*gap,cy);const bounce=['joy','laughter','affection'].includes(e)?-Math.abs(Math.sin(p*8))*5*k:0;c.translate(0,bounce);
+   c.save();c.translate(240+side*gap,cy);
+   const bounce=['joy','laughter','affection'].includes(e)?-Math.abs(Math.sin(p*4))*16*k*motion:0;
+   const tremble=e==='fear'?Math.sin(p*21+side)*7*k*motion:cr>=3?Math.sin(p*15+side)*4*k*motion:0;
+   c.translate(tremble,bounce+(e==='surprise'?-12*k*motion:0));
+   if(e==='fear')c.scale(1-.20*k*motion,1+.23*k*motion);
+   if(e==='curiosity'||e==='confusion')c.translate(Math.sin(p*3)*14*k*motion,0);
    let tilt=0;if(e==='anger')tilt=-side*.32*k;if(['sadness','teary','crying'].includes(e))tilt=-side*.14*k;if(e==='curiosity')tilt=side*.12*k;
    c.rotate(tilt);const col=color(k),closed=(['joy','laughter','relief'].includes(e)&&k>.48)||(cr>=3&&k>.25)||e==='sleepiness'&&k>.65;
    if(e==='affection'&&k>.55){heart(c,0,4,(small?1.4:2)*(0.8+.2*k),col);}
@@ -45,13 +50,13 @@
     line(c,()=>{c.moveTo(-w,5);c.quadraticCurveTo(0,5-bend,w,5)},small?9:12,col);
     if(cr===4)line(c,()=>{c.moveTo(-side*w,5);c.lineTo(side*w*.15,-8*k)},small?7:9,col);
    }else{
-    let h=ry,w=rx;if(e==='anger'||e==='disgust')h*=1-.5*k;if(e==='sleepiness')h*=1-.75*k;if(e==='surprise'||e==='fear')h*=1+.12*k;
+    let h=ry,w=rx;if(e==='anger'||e==='disgust')h*=1-.5*k;if(e==='sleepiness')h*=1-.75*k;if(e==='surprise'||e==='fear')h*=1+.30*k;
     if(e==='curiosity'||e==='confusion')h*=1+(side===1?.17:-.22)*k;
     if(e==='shame'){h*=1-.2*k;c.translate(side*5*k,5*k);}
     ellipse(c,0,0,w,h,col);
-    ellipse(c,-w*.28,-h*.35,w*.22,h*.17,milk);
-    ellipse(c,w*.25,h*.25,w*.11,h*.08,milk);
+    if(e!=='fear'){ellipse(c,-w*.28,-h*.35,w*.22,h*.17,milk);ellipse(c,w*.25,h*.25,w*.11,h*.08,milk);}
     if(cr===1){ellipse(c,0,h*.63,w*.86,4+3*k,water);ellipse(c,w*.35,-h*.48,3,5,milk);}
+    if(e==='fear'){ellipse(c,0,0,w*.29,h*.27,'#fffdf2');ellipse(c,Math.sin(p*13)*3*motion,0,w*.11,h*.13,ink);}
    }
    c.restore();
    const x=240+side*gap,ty=cy+ry*.75;
@@ -59,22 +64,22 @@
     if(cr===4){line(c,()=>{c.moveTo(x+side*rx*.6,cy+13);c.bezierCurveTo(x+side*rx*.8,cy+49,x+side*rx*.5,cy+65,x+side*rx*.7,small?214:234)},5+8*k,water);}
     else{const travel=(p*(cr===3?1.8:1.1)+(side===1?.5:.12))%1;drop(c,x+side*rx*.65,ty+15+travel*(small?44:52),3+4*k);}
    }
-   if(['sadness','teary','crying','fear'].includes(e)&&k>.25){line(c,()=>{c.moveTo(x-side*20,cy-ry-9);c.quadraticCurveTo(x,cy-ry-17*k,x+side*15,cy-ry-7)},3+2*k,color(k,.85));}
+   if(['sadness','teary','crying'].includes(e)&&k>.25){line(c,()=>{c.moveTo(x-side*20,cy-ry-9);c.quadraticCurveTo(x,cy-ry-17*k,x+side*15,cy-ry-7)},3+2*k,color(k,.85));}
   }
   if(!small){cheek(c,103,183,k);cheek(c,377,183,k);}
  }
  function mouth(c,k,p,small=false){
   const e=state.emotion,cr=cryLevel(),w=small?24:76,cy=small?182:139;
-  let wobble=(cr>=3||e==='fear')?Math.sin(p*19)*3*k:0;
+  let wobble=(cr>=3||e==='fear')?Math.sin(p*18)*8*k*motion:0;
   c.save();c.translate(240+wobble,cy);if(e==='curiosity'||e==='confusion')c.rotate(-.14*k);if(e==='shame')c.translate(8*k,0);
   const col=color(k),lw=small?6:12;
   function bean(){line(c,()=>{c.moveTo(-w,-2);c.bezierCurveTo(-w*.85,16*k+5,-w*.25,17*k+5,0,0);c.bezierCurveTo(w*.25,17*k+5,w*.85,16*k+5,w,-2)},lw,col);}
   const open=(e==='laughter'&&k>.25)||(e==='joy'&&k>.78)||(cr>=3&&k>.2)||['surprise','fear','sleepiness'].includes(e)&&k>.2;
   if(open){
    let rw=w*.62,rh=(small?14:38)*(0.65+k*.55);
-   if(e==='laughter'||e==='joy'){rw=w*(.8+.1*k);rh*=1+.08*Math.sin(p*15);}
+   if(e==='laughter'||e==='joy'){rw=w*(.8+.1*k);rh*=1+.4*Math.sin(p*8)*k*motion;}
    else if(cr===3){rw=w*.4;rh*=.65;}
-   else if(cr===4){rw=w*.86;rh*=1.15+.08*Math.sin(p*17);}
+   else if(cr===4){rw=w*.86;rh*=1.15+.36*Math.sin(p*9)*k*motion;}
    else if(e==='surprise'){rw=w*.42;rh*=.8;}
    else if(e==='sleepiness'){rw=w*.38;rh*=1.05;}
    const smiling=e==='laughter'||e==='joy';
@@ -100,7 +105,7 @@
   if(e==='curiosity'||e==='confusion'){tilt=.2*k;dy=-Math.sin(p*9)*5*k;}
   if(e==='anger'||e==='disgust'){sx-=.2*k;sy-=.18*k;}
   if(e==='surprise'){sx+=.12*k;sy+=.18*k;dy=-7*k;}
-  if(e==='fear')tilt=Math.sin(p*23)*.05*k;
+  if(e==='fear')tilt=Math.sin(p*20)*.16*k*motion;
   if(cr){let sniff=Math.pow(Math.max(0,Math.sin(p*(cr>=3?14:8))),5);sx-=sniff*.14*k;sy+=sniff*.1*k;dy+=sniff*7*k;}
   if(e==='sleepiness'){sx+=Math.sin(p*4)*.05*k;sy-=Math.sin(p*4)*.05*k;}
   c.save();c.translate(240,small?148:127+dy);c.rotate(tilt);c.scale((small?.19:1)*sx,(small?.19:1)*sy);
@@ -119,8 +124,8 @@
   const e=state.emotion,cr=cryLevel(),sad=['sadness','teary','crying','sobbing','wailing','sleepiness'].includes(e);
   let lean=-.12,bend=5,stretch=1,dx=0;
   if(sad){bend+=81*k;lean+=.22*k;stretch-=.16*k;}
-  if(['joy','laughter','affection'].includes(e)){lean+=Math.sin(p*8)*.16*k;stretch+=.07*k;}
-  if(e==='curiosity'||e==='confusion'){lean+=.35*k+Math.sin(p*5)*.1*k;bend+=18*k;}
+  if(['joy','laughter','affection'].includes(e)){lean+=Math.sin(p*5)*.42*k*motion;stretch+=.07*k;}
+  if(e==='curiosity'||e==='confusion'){lean+=.22*k+Math.sin(p*3)*.36*k*motion;bend+=18*k;}
   if(e==='surprise'){lean=-.03;stretch+=.08*k;}
   if(e==='anger'){lean-=.3*k;bend+=20*k;dx=Math.sin(p*22)*2*k;}
   if(e==='disgust'){lean-=.35*k;bend+=35*k;}
@@ -146,11 +151,13 @@
   const skin=faceColor(k), dark=ink,white=milk;
   // The whole screen is the character's face, with only intentional edge cropping.
   background(c,skin);
-  const bounce=['joy','laughter'].includes(e)?-Math.abs(Math.sin(p*8))*4*k:0;
-  c.save();c.translate((e==='wailing'||e==='fear')?Math.sin(p*20)*2*k:0,bounce);
+  const bounce=['joy','laughter'].includes(e)?-Math.abs(Math.sin(p*4))*15*k*motion:0;
+  const shake=e==='fear'?Math.sin(p*21)*7*k*motion:cr>=3?Math.sin(p*14)*5*k*motion:0;
+  const squash=['joy','laughter'].includes(e)?Math.sin(p*8)*.075*k*motion:cr>=3?Math.sin(p*9)*.06*k*motion:0;
+  c.save();c.translate(240+shake,136+bounce);c.scale(1-squash,1+squash);c.translate(-240,-136);
   for(const side of [-1,1]){
    const x=240+side*112, y=106;
-   c.save();c.translate(x,y);if(e==='anger')c.rotate(-side*.17*k);if(sad)c.rotate(-side*.06*k);
+   c.save();c.translate(x,y);if(e==='fear'){c.translate(Math.sin(p*21+side)*3*k*motion,0);c.scale(1-.16*k*motion,1+.20*k*motion);}if(e==='anger')c.rotate(-side*.17*k);if(sad)c.rotate(-side*.06*k);
    const closed=(['joy','laughter','relief'].includes(e)&&k>.48)||(cr>=3&&k>.3)||(e==='sleepiness'&&k>.6);
    if(e==='affection'&&k>.55){heart(c,0,11,3.6,'#f2bc4d');}
    else if(closed){
@@ -158,10 +165,11 @@
     line(c,()=>{c.moveTo(-42,5);c.quadraticCurveTo(0,5-bend,42,5)},13,dark);
     if(cr===4)line(c,()=>{c.moveTo(-side*40,4);c.lineTo(side*14,-14)},10,dark);
    }else{
-    let ry=48,rx=35;if(e==='anger'||e==='disgust')ry*=1-.42*k;if(e==='sleepiness')ry*=1-.65*k;if(e==='surprise'||e==='fear')ry*=1+.12*k;
+    let ry=48,rx=35;if(e==='anger'||e==='disgust')ry*=1-.42*k;if(e==='sleepiness')ry*=1-.65*k;if(e==='surprise'||e==='fear')ry*=1+.22*k;
     if(e==='curiosity'||e==='confusion')ry*=1+(side===1?.10:-.2)*k;
-    ellipse(c,0,0,rx,ry,dark);ellipse(c,-10,-17,11,14,white);ellipse(c,13,17,5,6,'#fff9ee');
+    ellipse(c,0,0,rx,ry,dark);if(e!=='fear'){ellipse(c,-10,-17,11,14,white);ellipse(c,13,17,5,6,'#fff9ee');}
     if(cr===1){ellipse(c,0,ry*.7,31,8,'#85d9ff');ellipse(c,14,-27,4,6,white);}
+    if(e==='fear'){ellipse(c,0,0,12,16,white);ellipse(c,Math.sin(p*13)*3*motion,1,5,7,dark);}
    }
    c.restore();
    if(['sadness','teary','crying','fear'].includes(e)&&k>.2)line(c,()=>{c.moveTo(x-30,43);c.quadraticCurveTo(x,32-5*k,x+30,43)},6,dark);
@@ -180,10 +188,11 @@
    if(e==='joy'||e==='laughter'){
     fill(c,()=>{c.moveTo(240-mw,194);c.quadraticCurveTo(240,202,240+mw,194);c.bezierCurveTo(240+mw,241,240-mw,241,240-mw,194)},dark);
     ellipse(c,240,221,18,8,'#75bcd1');
-   }else{ellipse(c,240,207,mw*(.65+.35*k),mh*(.65+.35*k),dark);if(cr===4)ellipse(c,240,219,15,7,'#75bcd1');}
+   }else{ellipse(c,240,207,mw*(.65+.35*k),mh*(.65+.35*k)*(1+(cr>=3?.32*Math.sin(p*9)*motion:0)),dark);if(cr===4)ellipse(c,240,219,15,7,'#75bcd1');}
   }else if(sad){line(c,()=>{c.moveTo(211,211);c.quadraticCurveTo(240,184-4*k,269,211)},7,dark);}
   else if(e==='anger'||e==='disgust'){line(c,()=>{c.moveTo(215,205);c.quadraticCurveTo(240,198,265,203)},7,dark);}
   else{line(c,()=>{c.moveTo(208,190);c.bezierCurveTo(211,210,230,212,240,197);c.bezierCurveTo(250,212,269,210,272,190)},7,dark);}
+  if(e==='fear'&&k>.3){drop(c,425,46+Math.abs(Math.sin(p*4))*13*motion,7+3*k);}
   c.restore();
  }
  function draw(k,p){
@@ -193,7 +202,7 @@
    background(c,faceColor(k));
    c.save();c.translate(240,136);
    // Distinct close-up compositions use the available panel height and width.
-   const scale={eyes:1.42,mouth:1.75,nose:1.65,ear:1.03}[state.avatar];
+   const scale={eyes:1.25,mouth:1.75,nose:1.65,ear:1.03}[state.avatar];
    c.scale(scale,scale);c.translate(-240,-136);
    if(state.avatar==='eyes')eyes(c,k,p);else if(state.avatar==='mouth')mouth(c,k,p);else if(state.avatar==='nose')nose(c,k,p);else ear(c,k,p);
    c.restore();
@@ -203,7 +212,7 @@
  function render(p=0,envelope=1){read.textContent=state.intensity+'%';draw(state.intensity/100*envelope,p);}
  function summary(text){phase.textContent=labels[state.emotion]+' · '+state.intensity+'% · '+text;}
  function remember(){window.openai?.setWidgetState?.({modelContent:{...state}})?.catch(()=>{});}
- function stop(){cancelAnimationFrame(raf);raf=0;render();summary('姿态预览');}
+ function stop(){cancelAnimationFrame(raf);raf=0;motion=0;render();summary('姿态预览');}
  function sync(){select.value=state.emotion;slider.value=state.intensity;avatarSelect.value=state.avatar;stop();}
  avatarSelect.addEventListener('change',()=>{state.avatar=avatarSelect.value;stop();remember();});
  select.addEventListener('change',()=>{state.emotion=select.value;stop();remember();});
@@ -211,7 +220,7 @@
  root.querySelector('#ed-play').addEventListener('click',()=>{
   cancelAnimationFrame(raf);const start=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(reduced){render();summary('静态姿态（减少动态效果）');return;}
-  function frame(now){const t=Math.min(1,(now-start)/2800),env=t<.18?.65+.35*smooth(t/.18):t>.84?1-.12*smooth((t-.84)/.16):1;render(t*3,env);if(t<1)raf=requestAnimationFrame(frame);else{render();summary('动作结束');}}
+  function frame(now){const t=Math.min(1,(now-start)/4200);motion=t<.14?smooth(t/.14):t>.80?1-smooth((t-.80)/.20):1;render(t*4.2,1);if(t<1)raf=requestAnimationFrame(frame);else{motion=0;render();summary('动作结束');}}
   summary('一次动作');raf=requestAnimationFrame(frame);
  });
  window.addEventListener('openai:set_globals',event=>{const m=event.detail?.globals?.widgetState?.modelContent;if(m){restore(m);sync();}});
