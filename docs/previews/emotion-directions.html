@@ -1,0 +1,119 @@
+<div id="emotion-directions">
+  <div class="viz-controls">
+    <label class="form-label">独立造型<select class="form-select" id="ed-avatar"><option value="eyes">柔性双眼</option><option value="mouth">声音缎带 · 独立嘴巴</option><option value="nose">呼吸团子 · 独立鼻子</option><option value="ear">单耳精灵</option><option value="face">简洁完整脸</option></select></label>
+    <label class="form-label">情绪<select class="form-select" id="ed-emotion"><option value="joy">开心</option><option value="sadness">悲伤</option><option value="anger">生气</option><option value="curiosity">好奇</option><option value="surprise">惊讶</option><option value="neutral">平静</option></select></label>
+    <label class="form-label">强度 <output id="ed-value" class="tabular-nums">50%</output><input class="form-range" id="ed-intensity" type="range" min="0" max="100" value="50" aria-label="情绪强度"></label>
+    <button class="btn" id="ed-play" type="button">播放一次动作</button>
+  </div>
+  <canvas data-avatar="eyes" width="960" height="544" role="img" aria-label="角色造型、情绪与强度的设计模拟"></canvas>
+  <div class="text-small" id="ed-phase" aria-live="polite">开心 · 50% · 姿态预览</div>
+  <style>
+    #emotion-directions{display:grid;gap:calc(var(--font-size-base)*.8)}
+    #emotion-directions canvas{display:block;width:100%;max-width:640px;justify-self:center;height:auto;aspect-ratio:480/272;background:#080f1b}
+    #emotion-directions section{width:100%}
+  </style>
+</div>
+<script>
+(() => {
+ const root=document.getElementById('emotion-directions');
+ const avatarSelect=root.querySelector('#ed-avatar');
+ const select=root.querySelector('#ed-emotion'), slider=root.querySelector('#ed-intensity'), read=root.querySelector('#ed-value'), phase=root.querySelector('#ed-phase');
+ const panels=[...root.querySelectorAll('canvas')];
+ const labels={joy:'开心',sadness:'悲伤',anger:'生气',curiosity:'好奇',surprise:'惊讶',neutral:'平静'};
+ const palettes={joy:[44,88,72],sadness:[225,46,65],anger:[12,85,66],curiosity:[165,65,69],surprise:[282,68,79],neutral:[183,44,74]};
+ let state={avatar:'eyes',emotion:'joy',intensity:50},start=0,raf=0;
+ const saved=window.openai?.widgetState?.modelContent;
+ if(saved && Object.hasOwn(labels,saved.emotion) && Number.isFinite(saved.intensity))state={avatar:['eyes','mouth','nose','ear','face'].includes(saved.avatar)?saved.avatar:'eyes',emotion:saved.emotion,intensity:Math.max(0,Math.min(100,saved.intensity))};
+ select.value=state.emotion;slider.value=state.intensity;avatarSelect.value=state.avatar;
+ const smooth=x=>x*x*(3-2*x);
+ function color(a=1){const [h,s,l]=palettes[state.emotion];let k=state.intensity/100;return `hsla(${h},${25+(s-25)*k}%,${76+(l-76)*k}%,${a})`;}
+ function ellipse(c,x,y,rx,ry,fill){c.beginPath();c.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);c.fillStyle=fill;c.fill();}
+ function stroke(c,path,width,col){c.beginPath();path();c.lineWidth=width;c.strokeStyle=col;c.lineCap='round';c.lineJoin='round';c.stroke();}
+ function eyes(c,k,p,small=false){
+  const e=state.emotion,cy=small?89:130,rx=small?42:62,gap=small?76:97;
+  for(let side of [-1,1]){
+   let h=small?30:47,angle=0,dy=0;
+   if(e==='joy'){h*=1-.58*k;dy=-p*k*5;angle=side*-.07*k;}
+   if(e==='sadness'){h*=1-.28*k;dy=6*k;angle=side*-.17*k;}
+   if(e==='anger'){h*=1-.5*k;angle=side*-.32*k;}
+   if(e==='surprise')h*=1+.2*k;
+   if(e==='curiosity'){h*=side===1?1+.15*k:1-.2*k;angle=side*.12*k;}
+   c.save();c.translate(240+side*gap,cy+dy);c.rotate(angle);
+   const g=c.createLinearGradient(0,-h,0,h);g.addColorStop(0,color());g.addColorStop(1,color(.72));
+   ellipse(c,0,0,rx,h,g);
+   if(e!=='joy'||k<.7){let gaze=e==='curiosity'?k*16:0;ellipse(c,gaze,Math.min(9*k,h*.2),rx*(e==='surprise'?.22:.28),Math.max(4,h*.46),'#0a1925');ellipse(c,gaze-5,-h*.2,3.5,3.5,'#f4ffff');}
+   c.restore();
+  }
+ }
+ function mouth(c,k,p,small=false){
+  const e=state.emotion,x=240,y=small?198:139,w=small?49:122;
+  let curve=0,open=0,tilt=0;
+  if(e==='joy'){curve=24*k;open=k>.55?(k-.55)*(small?32:66):0;}
+  if(e==='sadness'){curve=-25*k;tilt=Math.sin(p*9)*k*2;}
+  if(e==='anger'){curve=-8*k;open=k>.7?(k-.7)*18:0;}
+  if(e==='surprise')open=13+k*(small?14:43);
+  if(e==='curiosity'){curve=4*k;tilt=10*k;}
+  c.save();c.translate(x,y);c.rotate(tilt*.008);
+  if(e==='surprise'){
+   ellipse(c,0,0,small?14+k*5:28+k*14,open,color());ellipse(c,0,0,(small?14+k*5:28+k*14)*.67,open*.72,'#172333');
+  }else if(open>1){
+   c.beginPath();c.moveTo(-w,0);c.quadraticCurveTo(0,curve*.4,w,0);c.quadraticCurveTo(0,open+curve*1.5,-w,0);c.fillStyle=color();c.fill();
+   stroke(c,()=>{c.moveTo(-w*.68,6);c.quadraticCurveTo(0,curve*.45+6,w*.68,6)},small?5:8,'#f6eedb');
+  }else stroke(c,()=>{c.moveTo(-w,-tilt);c.bezierCurveTo(-w*.45,curve*1.5,w*.45,curve*1.5,w,tilt)},small?7:14,color());
+  c.restore();
+ }
+ function nose(c,k,p,small=false){
+  const e=state.emotion;let scale=small?.35:1,angle=0,dy=0;
+  if(e==='curiosity'){angle=Math.sin(p*5)*.1*k;dy=-7*k*Math.sin(p*9);}
+  if(e==='joy')dy=-Math.abs(Math.sin(p*7))*8*k;
+  if(e==='sadness')dy=7*k;
+  if(e==='anger')scale*=1-.12*k;
+  if(e==='surprise')scale*=1+.12*k;
+  c.save();c.translate(240,small?144:134+dy);c.rotate(angle);c.scale(scale,scale);
+  const g=c.createRadialGradient(-20,-25,5,0,10,90);g.addColorStop(0,color());g.addColorStop(1,color(.5));
+  c.beginPath();c.moveTo(-34,-40);c.bezierCurveTo(-20,-77,19,-77,34,-40);c.bezierCurveTo(36,-17,79,-12,84,16);c.bezierCurveTo(93,63,53,74,24,51);c.quadraticCurveTo(0,66,-24,51);c.bezierCurveTo(-53,74,-93,63,-84,16);c.bezierCurveTo(-79,-12,-36,-17,-34,-40);c.fillStyle=g;c.fill();
+  let n=1+(e==='anger'?.5:e==='surprise'?.4:.1)*k;
+  ellipse(c,-43,29,16*n,9*n,'#142232');ellipse(c,43,29,16*n,9*n,'#142232');
+  stroke(c,()=>{c.moveTo(-14,-32);c.quadraticCurveTo(-22,-8,-15,5)},5,'#d5f2f0');
+  if(!small&&(e==='curiosity'||e==='anger'))for(let side of [-1,1])stroke(c,()=>{c.moveTo(side*110,14);c.quadraticCurveTo(side*(119+12*p),3,side*119,-14)},3,color(.55));
+  c.restore();
+ }
+ function ear(c,k,p){
+  const e=state.emotion;let tilt=-.12,sy=1,dx=0;
+  if(e==='joy'){tilt+=Math.sin(p*7)*.13*k;sy+=.1*k*Math.sin(p*7);}
+  if(e==='sadness'){tilt+=.55*k;sy-=.22*k;}
+  if(e==='anger'){tilt-=.35*k;dx=Math.sin(p*23)*2*k;sy-=.08*k;}
+  if(e==='surprise'){tilt-=.15*k;sy+=.18*k;}
+  if(e==='curiosity'){tilt+=.4*k+Math.sin(p*5)*.15*k;}
+  c.save();c.translate(237+dx,145);c.rotate(tilt);c.scale(.88,.88*sy);
+  const g=c.createLinearGradient(-60,-90,70,90);g.addColorStop(0,color());g.addColorStop(1,color(.55));
+  c.beginPath();c.moveTo(25,97);c.bezierCurveTo(-5,110,-34,87,-28,54);c.bezierCurveTo(-82,31,-89,-53,-45,-91);c.bezierCurveTo(-15,-121,41,-113,64,-73);c.bezierCurveTo(88,-32,59,1,47,28);c.bezierCurveTo(32,56,62,77,25,97);c.fillStyle=g;c.fill();
+  stroke(c,()=>{c.moveTo(-34,35);c.bezierCurveTo(-75,-9,-57,-77,-12,-83);c.bezierCurveTo(43,-91,62,-36,28,-7);c.quadraticCurveTo(-1,16,6,43)},11,'#203148');
+  stroke(c,()=>{c.moveTo(-31,-40);c.bezierCurveTo(4,-66,24,-33,1,-12);c.quadraticCurveTo(-29,3,-15,32)},7,color(.85));
+  c.restore();
+ }
+ function draw(cvs,k,p){
+  const c=cvs.getContext('2d');c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,480,272);c.fillStyle='#080f1b';c.fillRect(0,0,480,272);
+  const avatar=state.avatar;
+  if(avatar==='eyes')eyes(c,k,p);
+  if(avatar==='mouth')mouth(c,k,p);
+  if(avatar==='nose')nose(c,k,p);
+  if(avatar==='ear')ear(c,k,p);
+  if(avatar==='face'){eyes(c,k,p,true);nose(c,k,p,true);mouth(c,k,p,true);if(state.emotion==='joy'){ellipse(c,123,139,13,5,color(.4));ellipse(c,357,139,13,5,color(.4));}}
+ }
+ function render(p=0,envelope=1){read.textContent=state.intensity+'%';panels.forEach(c=>draw(c,state.intensity/100*envelope,p));}
+ function summary(text){phase.textContent=labels[state.emotion]+' · '+state.intensity+'% · '+text;}
+ function remember(){window.openai?.setWidgetState?.({modelContent:{...state}})?.catch(()=>{});}
+ function stop(){cancelAnimationFrame(raf);raf=0;render();summary('姿态预览');}
+ avatarSelect.addEventListener('change',()=>{state.avatar=avatarSelect.value;stop();remember();});
+ select.addEventListener('change',()=>{state.emotion=select.value;stop();remember();});
+ slider.addEventListener('input',()=>{state.intensity=+slider.value;stop();remember();});
+ root.querySelector('#ed-play').addEventListener('click',()=>{
+  cancelAnimationFrame(raf);start=performance.now();const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function frame(now){let t=Math.min(1,(now-start)/2600);let env=t<.2?smooth(t/.2):t>.82?1-.15*smooth((t-.82)/.18):1;render(reduced?0:t*3,env);if(t<1)raf=requestAnimationFrame(frame);else{render();summary('动作结束');}}
+  summary('一次动作');raf=requestAnimationFrame(frame);
+ });
+ window.addEventListener('openai:set_globals',event=>{const m=event.detail?.globals?.widgetState?.modelContent;if(m&&Object.hasOwn(labels,m.emotion)&&Number.isFinite(m.intensity)){state={avatar:['eyes','mouth','nose','ear','face'].includes(m.avatar)?m.avatar:'eyes',emotion:m.emotion,intensity:Math.max(0,Math.min(100,m.intensity))};select.value=state.emotion;slider.value=state.intensity;avatarSelect.value=state.avatar;stop();}});
+ render();summary('姿态预览');
+})();
+</script>
