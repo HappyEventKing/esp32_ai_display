@@ -135,17 +135,64 @@
   if(['joy','laughter','surprise'].includes(e)&&k>.5)sparkle(c,326,81,7+4*k,color(k));
   if(e==='curiosity'||e==='confusion'){line(c,()=>{c.moveTo(318,116);c.quadraticCurveTo(337,105,328,86)},3+2*k,color(k,.7));}
  }
- function draw(k,p){
-  const c=canvas.getContext('2d');c.setTransform(2,0,0,2,0,0);c.fillStyle=ink;c.fillRect(0,0,480,272);
-  // This is the fixed dark physical display, independent of the surrounding app theme.
-  c.save();if(state.avatar==='face'){
-   let bob=['joy','laughter'].includes(state.emotion)?-Math.abs(Math.sin(p*8))*4*k:0;
-   let shake=['fear','wailing'].includes(state.emotion)?Math.sin(p*22)*2*k:0;
-   c.translate(shake,bob);eyes(c,k,p,true);nose(c,k,p,true);mouth(c,k,p,true);cheek(c,121,153,k);cheek(c,359,153,k);
-  }else if(state.avatar==='eyes')eyes(c,k,p);else if(state.avatar==='mouth')mouth(c,k,p);else if(state.avatar==='nose')nose(c,k,p);else ear(c,k,p);
+ function fullFace(c,k,p){
+  const e=state.emotion,cr=cryLevel(),sad=['sadness','teary','crying','sobbing','wailing'].includes(e);
+  const [h]=palettes[e], skin=`hsl(${h},${35+28*k}%,${91-5*k}%)`, dark='#493c4b',white='#fffdf7';
+  // The whole screen is the character's face, with only intentional edge cropping.
+  c.fillStyle=skin;c.fillRect(0,0,480,272);
+  ellipse(c,8,12,92,62,'rgba(255,255,255,.13)');ellipse(c,480,263,95,58,'rgba(255,255,255,.10)');
+  const bounce=['joy','laughter'].includes(e)?-Math.abs(Math.sin(p*8))*4*k:0;
+  c.save();c.translate((e==='wailing'||e==='fear')?Math.sin(p*20)*2*k:0,bounce);
+  for(const side of [-1,1]){
+   const x=240+side*112, y=106;
+   c.save();c.translate(x,y);if(e==='anger')c.rotate(-side*.17*k);if(sad)c.rotate(-side*.06*k);
+   const closed=(['joy','laughter','relief'].includes(e)&&k>.48)||(cr>=3&&k>.3)||(e==='sleepiness'&&k>.6);
+   if(e==='affection'&&k>.55){heart(c,0,11,3.6,'#f46e91');}
+   else if(closed){
+    const bend=cr>=3?-24:27;
+    line(c,()=>{c.moveTo(-42,5);c.quadraticCurveTo(0,5-bend,42,5)},13,dark);
+    if(cr===4)line(c,()=>{c.moveTo(-side*40,4);c.lineTo(side*14,-14)},10,dark);
+   }else{
+    let ry=48,rx=35;if(e==='anger'||e==='disgust')ry*=1-.42*k;if(e==='sleepiness')ry*=1-.65*k;if(e==='surprise'||e==='fear')ry*=1+.12*k;
+    if(e==='curiosity'||e==='confusion')ry*=1+(side===1?.10:-.2)*k;
+    ellipse(c,0,0,rx,ry,dark);ellipse(c,-10,-17,11,14,white);ellipse(c,13,17,5,6,'#fff9ee');
+    if(cr===1){ellipse(c,0,ry*.7,31,8,'#85d9ff');ellipse(c,14,-27,4,6,white);}
+   }
+   c.restore();
+   if(['sadness','teary','crying','fear'].includes(e)&&k>.2)line(c,()=>{c.moveTo(x-30,43);c.quadraticCurveTo(x,32-5*k,x+30,43)},6,dark);
+   if(cr>=2&&k>.05){
+    if(cr===4)line(c,()=>{c.moveTo(x+side*26,116);c.bezierCurveTo(x+side*34,159,x+side*27,209,x+side*33,272)},12+10*k,'#66cffe');
+    else{let travel=(p*(cr===3?1.7:1.05)+(side===1?.5:.12))%1;drop(c,x+side*31,160+travel*55,5+5*k);}
+   }
+   ellipse(c,x+side*68,174,31,13,`rgba(245,107,135,${.20+.3*k})`);
+   for(let j=-1;j<=1;j++)line(c,()=>{c.moveTo(x+side*68+j*10-3,173);c.lineTo(x+side*68+j*10+3,168)},3,'rgba(223,102,127,.35)');
+  }
+  // Small cat nose and broad expressive mouth sit between the large eyes.
+  heart(c,240,165,.72,'#df7485');
+  const open=e==='laughter'||(e==='joy'&&k>.78)||cr>=3||['surprise','fear','sleepiness'].includes(e);
+  const mw=cr===4?34:e==='laughter'?45:29,mh=cr===4?29:e==='laughter'?24:18;
+  if(open&&k>.2){
+   if(e==='joy'||e==='laughter'){
+    fill(c,()=>{c.moveTo(240-mw,194);c.quadraticCurveTo(240,202,240+mw,194);c.bezierCurveTo(240+mw,241,240-mw,241,240-mw,194)},dark);
+    ellipse(c,240,221,18,8,'#f38b9e');
+   }else{ellipse(c,240,207,mw*(.65+.35*k),mh*(.65+.35*k),dark);if(cr===4)ellipse(c,240,219,15,7,'#f38b9e');}
+  }else if(sad){line(c,()=>{c.moveTo(211,211);c.quadraticCurveTo(240,184-4*k,269,211)},7,dark);}
+  else if(e==='anger'||e==='disgust'){line(c,()=>{c.moveTo(215,205);c.quadraticCurveTo(240,198,265,203)},7,dark);}
+  else{line(c,()=>{c.moveTo(208,190);c.bezierCurveTo(211,210,230,212,240,197);c.bezierCurveTo(250,212,269,210,272,190)},7,dark);}
   c.restore();
-  if(['affection','shame'].includes(state.emotion)&&state.avatar==='face'&&k>.55)heart(c,386,69,.65*k,pink);
-  if(['joy','laughter'].includes(state.emotion)&&state.avatar==='face'&&k>.75)sparkle(c,95,72,9*k,color(k));
+ }
+ function draw(k,p){
+  const c=canvas.getContext('2d');c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,480,272);
+  if(state.avatar==='face')fullFace(c,k,p);
+  else{
+   c.fillStyle=ink;c.fillRect(0,0,480,272);
+   c.save();c.translate(240,136);
+   // Distinct close-up compositions use the available panel height and width.
+   const scale={eyes:1.42,mouth:1.75,nose:1.65,ear:1.30}[state.avatar];
+   c.scale(scale,scale);c.translate(-240,-136);
+   if(state.avatar==='eyes')eyes(c,k,p);else if(state.avatar==='mouth')mouth(c,k,p);else if(state.avatar==='nose')nose(c,k,p);else ear(c,k,p);
+   c.restore();
+  }
   canvas.setAttribute('aria-label',avatarSelect.selectedOptions[0].textContent+'，'+labels[state.emotion]+'，强度 '+state.intensity+'%');
  }
  function render(p=0,envelope=1){read.textContent=state.intensity+'%';draw(state.intensity/100*envelope,p);}
