@@ -25,6 +25,24 @@
  restore(window.openai?.widgetState?.modelContent);
  const cryLevel=()=>({teary:1,crying:2,sobbing:3,wailing:4}[state.emotion]||0);
  const smooth=x=>x*x*(3-2*x);
+ // Each expression has a distinct body gesture; all values stay inside the panel.
+ function gesture(e,k,p){
+  const wave=(f,phase=0)=>Math.sin(p*f+phase)*k*motion;
+  const g={x:0,y:0,angle:0,sx:1,sy:1};
+  if(['joy','laughter','affection'].includes(e)){g.y=-10*Math.abs(wave(e==='laughter'?5:3.5));g.angle=.035*wave(3);}
+  else if(['sadness','teary','crying'].includes(e)){g.y=7*wave(1.7);g.angle=.03*wave(1.7);}
+  else if(['sobbing','wailing'].includes(e)){g.y=7*wave(6);g.x=4*wave(11);g.sy+=.05*wave(6);}
+  else if(e==='fear'){g.x=5*wave(18);g.sy+=.06*wave(10);}
+  else if(e==='anger'){g.x=5*wave(12);g.sx-=.08*Math.abs(wave(4));}
+  else if(e==='surprise'){g.y=-9*Math.abs(wave(2.8));g.sy+=.12*Math.abs(wave(2.8));}
+  else if(e==='curiosity'||e==='confusion'){g.x=13*wave(2);g.angle=.09*wave(2);}
+  else if(e==='sleepiness'){g.y=11*wave(1.8);g.angle=.06*wave(1.8);g.sy+=.08*wave(1.8);}
+  else if(e==='shame'){g.x=8*wave(2.3);g.y=5*Math.abs(wave(2.3));}
+  else if(e==='disgust'){g.x=10*wave(2.7);g.angle=-.06*wave(2.7);}
+  else {g.y=6*wave(1.8);g.sy+=.06*wave(1.8);}
+  return g;
+ }
+ function applyGesture(c,g){c.translate(240+g.x,136+g.y);c.rotate(g.angle);c.scale(g.sx,g.sy);c.translate(-240,-136);}
  function color(k,a=1){return `rgba(38,62,89,${a})`;}
  function ellipse(c,x,y,rx,ry,fill){c.beginPath();c.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);c.fillStyle=fill;c.fill();}
  function line(c,draw,width,col){c.beginPath();draw();c.lineWidth=width;c.strokeStyle=col;c.lineCap='round';c.lineJoin='round';c.stroke();}
@@ -46,7 +64,7 @@
    c.rotate(tilt);const col=color(k),closed=(['joy','laughter','relief'].includes(e)&&k>.48)||(cr>=3&&k>.25)||e==='sleepiness'&&k>.65;
    if(e==='affection'&&k>.55){heart(c,0,4,(small?1.4:2)*(0.8+.2*k),col);}
    else if(closed){
-    const sad=cr>=3,bend=(sad?-1:1)*(small?14:23)*(.55+k*.45),w=rx*(.9+.1*k);
+    const sad=cr>=3||e==='sleepiness',bend=(sad?-1:1)*(small?14:23)*(.55+k*.45),w=rx*(.9+.1*k);
     line(c,()=>{c.moveTo(-w,5);c.quadraticCurveTo(0,5-bend,w,5)},small?9:12,col);
     if(cr===4)line(c,()=>{c.moveTo(-side*w,5);c.lineTo(side*w*.15,-8*k)},small?7:9,col);
    }else{
@@ -154,14 +172,14 @@
   const bounce=['joy','laughter'].includes(e)?-Math.abs(Math.sin(p*4))*15*k*motion:0;
   const shake=e==='fear'?Math.sin(p*21)*7*k*motion:cr>=3?Math.sin(p*14)*5*k*motion:0;
   const squash=['joy','laughter'].includes(e)?Math.sin(p*8)*.075*k*motion:cr>=3?Math.sin(p*9)*.06*k*motion:0;
-  c.save();c.translate(240+shake,136+bounce);c.scale(1-squash,1+squash);c.translate(-240,-136);
+  c.save();applyGesture(c,gesture(e,k,p));c.translate(240+shake,136+bounce);c.scale(1-squash,1+squash);c.translate(-240,-136);
   for(const side of [-1,1]){
    const x=240+side*112, y=106;
    c.save();c.translate(x,y);if(e==='fear'){c.translate(Math.sin(p*21+side)*3*k*motion,0);c.scale(1-.16*k*motion,1+.20*k*motion);}if(e==='anger')c.rotate(-side*.17*k);if(sad)c.rotate(-side*.06*k);
    const closed=(['joy','laughter','relief'].includes(e)&&k>.48)||(cr>=3&&k>.3)||(e==='sleepiness'&&k>.6);
    if(e==='affection'&&k>.55){heart(c,0,11,3.6,'#f2bc4d');}
    else if(closed){
-    const bend=cr>=3?-24:27;
+    const bend=(cr>=3||e==='sleepiness')?-24:27;
     line(c,()=>{c.moveTo(-42,5);c.quadraticCurveTo(0,5-bend,42,5)},13,dark);
     if(cr===4)line(c,()=>{c.moveTo(-side*40,4);c.lineTo(side*14,-14)},10,dark);
    }else{
@@ -200,11 +218,17 @@
   if(state.avatar==='face')fullFace(c,k,p);
   else{
    background(c,faceColor(k));
-   c.save();c.translate(240,136);
+   c.save();applyGesture(c,gesture(state.emotion,k,p));c.translate(240,136);
    // Distinct close-up compositions use the available panel height and width.
    const scale={eyes:1.25,mouth:1.75,nose:1.65,ear:1.03}[state.avatar];
    c.scale(scale,scale);c.translate(-240,-136);
    if(state.avatar==='eyes')eyes(c,k,p);else if(state.avatar==='mouth')mouth(c,k,p);else if(state.avatar==='nose')nose(c,k,p);else ear(c,k,p);
+   c.restore();
+  }
+  if(state.emotion==='sleepiness' && motion>.01 && k>0){
+   // A drifting sleep mark makes the slow nod visible on the small screen.
+   c.save();c.globalAlpha=Math.min(1,motion*k);const lift=(p*18)%32;
+   line(c,()=>{c.moveTo(407,67-lift);c.lineTo(427,67-lift);c.lineTo(407,86-lift);c.lineTo(427,86-lift)},4,ink);
    c.restore();
   }
   canvas.setAttribute('aria-label',avatarSelect.selectedOptions[0].textContent+'，'+labels[state.emotion]+'，强度 '+state.intensity+'%');
@@ -219,7 +243,8 @@
  slider.addEventListener('input',()=>{state.intensity=+slider.value;stop();remember();});
  root.querySelector('#ed-play').addEventListener('click',()=>{
   cancelAnimationFrame(raf);const start=performance.now(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(reduced){render();summary('静态姿态（减少动态效果）');return;}
+  if(reduced){motion=0;render();summary('系统启用了减少动态效果，当前显示静态姿态');return;}
+  if(state.intensity===0){motion=0;render();summary('强度为 0%，请提高强度查看动作');return;}
   function frame(now){const t=Math.min(1,(now-start)/4200);motion=t<.14?smooth(t/.14):t>.80?1-smooth((t-.80)/.20):1;render(t*4.2,1);if(t<1)raf=requestAnimationFrame(frame);else{motion=0;render();summary('动作结束');}}
   summary('一次动作');raf=requestAnimationFrame(frame);
  });
