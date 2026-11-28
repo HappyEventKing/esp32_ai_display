@@ -23,7 +23,9 @@ static mqtt_settings_t settings;
 static char topic_command[128], topic_availability[128], topic_touch[128], topic_prefix[104];
 static char topic_style_state[128], topic_mode_state[128], topic_expression_state[128];
 static char topic_layout_state[128];
+static char topic_intensity_state[128];
 static char unique_id[32];
+static int current_intensity = 75;
 
 static void publish_discovery(const char *component, const char *object, const char *payload)
 {
@@ -44,6 +46,8 @@ static void publish_ha_discovery(void)
         publish_discovery("select", "style", "");
         publish_discovery("select", "mode", "");
         publish_discovery("select", "layout", "");
+        publish_discovery("select", "expression", "");
+        publish_discovery("number", "intensity", "");
         const char *expressions[] = {"neutral", "curious", "happy", "surprised", "sleepy", "sad", "angry", "love", "confused", "excited", "clear"};
         for (size_t i = 0; i < sizeof(expressions) / sizeof(expressions[0]); i++) publish_discovery("button", expressions[i], "");
         publish_discovery("binary_sensor", "touch", "");
@@ -55,6 +59,10 @@ static void publish_ha_discovery(void)
     publish_discovery("select", "style", payload);
     snprintf(payload, sizeof(payload), "{\"name\":\"Layout\",\"unique_id\":\"%s_layout\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/layout\",\"options\":[\"eyes\",\"nose\",\"eyes_nose\",\"mouth\",\"eyes_mouth\",\"nose_mouth\",\"face\",\"ears\",\"eyes_ears\",\"nose_ears\",\"eyes_nose_ears\",\"mouth_ears\",\"eyes_mouth_ears\",\"nose_mouth_ears\",\"full\"],\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_layout_state, settings.prefix, topic_availability, unique_id);
     publish_discovery("select", "layout", payload);
+    snprintf(payload, sizeof(payload), "{\"name\":\"Expression\",\"unique_id\":\"%s_expression\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/expression\",\"options\":[\"clear\",\"neutral\",\"joy\",\"laughter\",\"affection\",\"shame\",\"relief\",\"sadness\",\"teary\",\"crying\",\"sobbing\",\"wailing\",\"anger\",\"curiosity\",\"surprise\",\"fear\",\"disgust\",\"confusion\",\"sleepiness\"],\"availability_topic\":\"%s\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_expression_state, settings.prefix, topic_availability, unique_id);
+    publish_discovery("select", "expression", payload);
+    snprintf(payload, sizeof(payload), "{\"name\":\"Expression intensity\",\"unique_id\":\"%s_intensity\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/intensity\",\"min\":0,\"max\":100,\"step\":1,\"mode\":\"slider\",\"availability_topic\":\"%s\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_intensity_state, settings.prefix, topic_availability, unique_id);
+    publish_discovery("number", "intensity", payload);
     snprintf(payload, sizeof(payload), "{\"name\":\"Mode\",\"unique_id\":\"%s_mode\",\"state_topic\":\"%s\",\"command_topic\":\"%s/set/state\",\"options\":[\"auto\",\"idle\",\"listening\",\"thinking\",\"speaking\"],\"availability_topic\":\"%s\",\"payload_available\":\"online\",\"payload_not_available\":\"offline\",\"device\":{\"identifiers\":[\"%s\"]}}", unique_id, topic_mode_state, settings.prefix, topic_availability, unique_id);
     publish_discovery("select", "mode", payload);
     const char *expressions[] = {"neutral", "curious", "happy", "surprised", "sleepy", "sad", "angry", "love", "confused", "excited", "clear"};
@@ -79,6 +87,7 @@ static void mqtt_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         esp_mqtt_client_publish(client, topic_availability, "online", 0, 1, 1);
         publish_ha_discovery();
         connectivity_publish_display_state((const char *[]){"ocean","amber","rose","mono"}[settings.default_style & 3], connectivity_default_layout(), "auto", "clear");
+        connectivity_publish_intensity(current_intensity);
         ESP_LOGI(TAG, "MQTT connected");
     } else if (id == MQTT_EVENT_DISCONNECTED) {
         connected = false;
@@ -140,6 +149,14 @@ void connectivity_publish_display_state(const char *style, const char *layout, c
     if (state) esp_mqtt_client_publish(client, topic_mode_state, state, 0, 1, 1);
     if (expression) esp_mqtt_client_publish(client, topic_expression_state, expression, 0, 1, 1);
 }
+void connectivity_publish_intensity(int intensity)
+{
+    current_intensity = intensity;
+    if (!connected) return;
+    char value[4];
+    snprintf(value, sizeof(value), "%d", intensity);
+    esp_mqtt_client_publish(client, topic_intensity_state, value, 0, 1, 1);
+}
 static void mqtt_start_task(void *arg)
 {
     while (!network_online()) vTaskDelay(pdMS_TO_TICKS(1000));
@@ -151,6 +168,7 @@ static void mqtt_start_task(void *arg)
     snprintf(topic_mode_state, sizeof(topic_mode_state), "%s/state/mode", settings.prefix);
     snprintf(topic_expression_state, sizeof(topic_expression_state), "%s/state/expression", settings.prefix);
     snprintf(topic_layout_state, sizeof(topic_layout_state), "%s/state/layout", settings.prefix);
+    snprintf(topic_intensity_state, sizeof(topic_intensity_state), "%s/state/intensity", settings.prefix);
     esp_mqtt_client_config_t mqtt = {
         .broker.address.uri = settings.uri,
         .credentials.username = settings.user[0] ? settings.user : NULL,

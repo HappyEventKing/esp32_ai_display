@@ -23,3 +23,4 @@ esp_err_t mqtt_settings_load(mqtt_settings_t *settings);
 uint8_t connectivity_default_style(void);
 const char *connectivity_default_layout(void);
 void connectivity_publish_display_state(const char *style, const char *layout, const char *state, const char *expression);
+void connectivity_publish_intensity(int intensity);

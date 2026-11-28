@@ -1,6 +1,6 @@
 # ESP32 AI 交互屏
 
-ESP32-S3 + 4.3 寸 RGB 触摸屏的交互显示固件。支持可组合的眼睛、鼻子、嘴巴和耳朵布局，13 种情绪表现、自动眨眼/张望/说话动作，四种配色，以及 MQTT 和 HA 控制。显示、触摸代码来自本工作区已在白色面板实测的工程；新布局和表情需继续实机调优。
+ESP32-S3 + 4.3 寸 RGB 触摸屏的交互显示固件。当前为卡通角色的实机原型，支持满屏脸、双眼、独立嘴巴、鼻子和单耳、情绪动画、强度及 MQTT / HA 控制。显示和触摸驱动来自白色面板实测工程；新造型和性能需继续实机调优。
 
 ## 硬件和构建
 
@@ -31,13 +31,15 @@ MQTT 设置生效前、Wi-Fi 离线或 Broker 不可用时，眼睛和触摸跟�
 |---|---|---|
 | `<prefix>/set/state` | 接收 | `auto`、`idle`、`listening`、`thinking`、`speaking` |
 | `<prefix>/set/expression` | 接收 | `neutral`、`curious`、`happy`、`surprised`、`sleepy`、`sad`、`angry`、`love`、`confused`、`excited`、`listening`、`thinking`、`speaking`、`clear` |
+| `<prefix>/set/intensity` | 接收 | 整数 `0`–`100`，运行时动作强度；默认 `75` |
+| `<prefix>/state/intensity` | 发布 | 当前动作强度，保留消息 |
 | `<prefix>/set/style` | 接收 | `ocean`、`amber`、`rose`、`mono` |
 | `<prefix>/set/layout` | 接收 | `eyes`、`nose`、`eyes_nose`、`mouth`、`eyes_mouth`、`nose_mouth`、`face`、`ears`、`eyes_ears`、`nose_ears`、`eyes_nose_ears`、`mouth_ears`、`eyes_mouth_ears`、`nose_mouth_ears`、`full` |
 | `<prefix>/state/layout` | 发布 | 当前部件布局 |
 | `<prefix>/event/touch` | 发布 | `{"pressed":true,"x":240,"y":136}`；按下、松开及按住时约每 200 ms 发布 |
 | `<prefix>/availability` | 发布 | `online` / `offline`，保留消息和遗嘱 |
 
-表情持续 3 秒后恢复状态，`clear` 立即清除；状态保持到下次设置，`auto` 恢复自动轮换。配色和布局运行时切换；网页可保存默认配色与布局，重启后恢复。自动布局组合了眼睛、鼻子、嘴巴、耳朵部件。HA 可选择配色、布局、状态并调用 10 种情绪按钮。当前多个调用者按消息到达顺序覆盖，尚无优先级或状态超时；触摸事件是实时事件，不离线补发，坐标是原始屏幕坐标。建议不要对临时表情发送 retained 消息。MQTT 断开时动画和触摸跟随仍独立运行。
+新版还支持 `joy`、`laughter`、`affection`、`shame`、`relief`、`sadness`、`teary`、`crying`、`sobbing`、`wailing`、`anger`、`curiosity`、`surprise`、`fear`、`disgust`、`confusion`、`sleepiness`；旧名称仍可用。HA 新增表情选择和强度滑杆。表情持续约 4.2 秒后恢复状态，`clear` 立即清除；状态保持到下次设置，`auto` 恢复自动轮换。配色和布局运行时切换；网页可保存默认配色与布局，重启后恢复。当前 `eyes`、`mouth`、`nose`、`ears` 分别对应独立造型；其余旧组合名称暂映射为完整脸，不代表任意组合已实现。HA 可选择配色、布局、状态并调用 10 种情绪按钮。当前多个调用者按消息到达顺序覆盖，尚无优先级或状态超时；触摸事件是实时事件，不离线补发，坐标是原始屏幕坐标。建议不要对临时表情发送 retained 消息。MQTT 断开时动画和触摸跟随仍独立运行。
 
 ## 版本管理
 
