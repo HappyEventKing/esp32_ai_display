@@ -1,0 +1,38 @@
+# Merge this block into Hermes v1.0.0 ~/.hermes/config.yaml.
+# The command path must point to the installed copy inside the Hermes container.
+hooks:
+  pre_llm_call:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  on_tool_start:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  post_tool_call:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  on_human_input_request:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  on_human_input_resolved:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  pre_approval_request:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  post_approval_response:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  post_llm_call:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  api_request_error:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+  on_session_end:
+    - command: "python3 /opt/data/hermes-hooks/esp32_emotion_hook.py"
+      timeout: 2
+
+# Required for a non-interactive Docker gateway after this command has been
+# reviewed. It only applies to hooks declared above.
+hooks_auto_accept: true
+

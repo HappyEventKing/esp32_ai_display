@@ -4,3 +4,7 @@
 /sdkconfig.old
 /sdkconfig.local
 *.bin
+*.log
+__pycache__/
+*.py[cod]
+/docs/hermes-upgrade-2026-12-09/
